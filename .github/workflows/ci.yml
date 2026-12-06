@@ -17,6 +17,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Modules and build cache. The key also hashes the Makefile, so a golangci-lint or
+          # govulncheck bump (not in go.sum) saves a fresh cache instead of refetching every run.
+          cache-dependency-path: |
+            go.sum
+            Makefile
 
       # tidy-check, fmt-check, vet, lint and test, with the race detector here.
       - run: make check TESTFLAGS="-race -count=1"

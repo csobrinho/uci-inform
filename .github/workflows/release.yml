@@ -17,6 +17,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # Release binaries are built from a clean cache, and a tag would only save a cache no
+          # other run can restore.
+          cache: false
 
       - run: make test
 
