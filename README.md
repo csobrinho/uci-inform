@@ -77,12 +77,94 @@ rm /tmp/uci-inform
 To verify the download first, fetch `SHA256SUMS` from the same release and run
 `sha256sum -c --ignore-missing SHA256SUMS`.
 
-`/data` survives firmware updates; `/etc/systemd/system` may not. `uci-inform install` is idempotent:
-run `/data/uci-inform/uci-inform install` again after an update (or from a scheduled job) to repair
-the units. `install -check` exits 1 if anything is missing; `install -dry-run` shows what would
-change; `uninstall` removes the units and keeps `/data/uci-inform`.
-
 To upgrade, run `install` from the new binary. Logs: `journalctl -u uci-inform`.
+
+### What `install` does
+
+`uci-inform install` ([internal/setup/setup.go](internal/setup/setup.go)) runs as root and logs every step; `install -dry-run` shows the steps without
+changing anything. `-dir` replaces `/data/uci-inform`.
+
+1. Creates `/data/uci-inform`, mode 755 (the service user must reach the binary).
+2. Copies itself to `/data/uci-inform/uci-inform` (755) if the content differs, atomically.
+3. Creates `/data/uci-inform/env` from [a template](internal/setup/env.example), mode 600, only if it is missing. An existing env
+   file is never read or replaced; only its mode is reset to 600.
+4. Writes the two units below to `/etc/systemd/system` if their content differs, then runs
+   `systemctl daemon-reload`.
+5. Runs `systemctl enable --now uci-inform.timer`. If step 3 just created the env template, it stops
+   before this step: fill in the file, then run `install` again.
+
+Steps 1 to 4 change nothing that is already right, so `install` is safe to repeat. `/data` survives firmware
+updates but `/etc/systemd/system` may not: run `/data/uci-inform/uci-inform install` after an update
+(or from a scheduled job) to restore the units. `install -check` exits 1 if anything above is missing,
+different or not enabled. `uninstall` disables the timer, deletes both units and reloads systemd; it
+keeps `/data/uci-inform` (binary and env file).
+
+`/etc/systemd/system/uci-inform.service` runs one capture and exits (template: [internal/setup/uci-inform.service.tmpl](internal/setup/uci-inform.service.tmpl), with `{{.Dir}}` replaced by the install directory):
+
+```ini
+[Unit]
+Description=Capture one UCI cable modem inform and publish it to Home Assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# UCI_MAC, UCI_AUTHKEY, MQTT_URL, MQTT_USER, MQTT_PASSWORD. Read by systemd (root) before
+# dropping privileges, so the file can stay root-only (chmod 600).
+EnvironmentFile=/data/uci-inform/env
+ExecStart=/data/uci-inform/uci-inform -output none -timeout 2m
+
+# Least privilege: a throwaway user with only the capability to open a packet socket.
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_PACKET AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+# Never let it hurt the router: bounded memory/CPU/time, lowest priority.
+MemoryMax=64M
+CPUQuota=20%
+TasksMax=32
+Nice=10
+TimeoutStartSec=3min
+```
+
+- **Settings:** systemd reads the env file as root before starting the program, so the file stays
+  readable by root only.
+- **Privileges:** `DynamicUser` runs it as a temporary unprivileged user whose only capability is
+  `CAP_NET_RAW`, enough to open the packet socket. It cannot gain more (`NoNewPrivileges`).
+- **Sandbox:** the system is read-only, home directories are hidden, `/tmp` and devices are private,
+  kernel settings, modules and cgroups are protected, and only the socket types it needs are allowed.
+- **Limits:** 64 MB of memory, 20% of one CPU, 32 tasks, low priority (nice 10), stopped after 3
+  minutes. The capture itself gives up after 2 minutes without an inform.
+
+`/etc/systemd/system/uci-inform.timer` starts it (template: [internal/setup/uci-inform.timer](internal/setup/uci-inform.timer)):
+
+```ini
+[Unit]
+Description=Run uci-inform every 10 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
+```
+
+- First run 3 minutes after boot, then 10 minutes after each run started.
+- `AccuracySec=30s` lets systemd shift a run by up to 30 seconds to group wake-ups.
 
 ### Settings (`/data/uci-inform/env`, mode 600)
 

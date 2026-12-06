@@ -271,3 +271,20 @@ func TestUnitsMatchDeployed(t *testing.T) {
 		}
 	}
 }
+
+// The README shows both units as install writes them for the default directory; keep it in step.
+func TestREADMEShowsUnits(t *testing.T) {
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := units(DefaultDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{serviceName, timerName} {
+		if !strings.Contains(string(readme), "```ini\n"+string(u[name])+"```") {
+			t.Errorf("README.md does not show the current %s (as installed in %s): update the section 'What install does'", name, DefaultDir)
+		}
+	}
+}
