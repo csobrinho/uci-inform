@@ -1,0 +1,24 @@
+name: CI
+
+# Every step is a Makefile target, so CI checks exactly what `make` checks locally.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # tidy-check, fmt-check, vet, lint and test, with the race detector here.
+      - run: make check TESTFLAGS="-race -count=1"
+      - run: make vulncheck
+      - run: make build

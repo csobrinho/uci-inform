@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep the go directive pinned to the latest Go release (it is the toolchain CI and local builds use).",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "rangeStrategy": "bump"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Go tools run with go run pkg@version in the Makefile.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "run (?<depName>[^@\\s]+?)/cmd/[^@\\s]+@(?<currentValue>v[^\\s]+)"
+      ],
+      "datasourceTemplate": "go",
+      "packageNameTemplate": "{{{depName}}}"
+    }
+  ]
+}

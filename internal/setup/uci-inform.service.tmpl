@@ -1,0 +1,35 @@
+[Unit]
+Description=Capture one UCI cable modem inform and publish it to Home Assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# UCI_MAC, UCI_AUTHKEY, MQTT_URL, MQTT_USER, MQTT_PASSWORD. Read by systemd (root) before
+# dropping privileges, so the file can stay root-only (chmod 600).
+EnvironmentFile={{.Dir}}/env
+ExecStart={{.Dir}}/uci-inform -output none -timeout 2m
+
+# Least privilege: a throwaway user with only the capability to open a packet socket.
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_PACKET AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+# Never let it hurt the router: bounded memory/CPU/time, lowest priority.
+MemoryMax=64M
+CPUQuota=20%
+TasksMax=32
+Nice=10
+TimeoutStartSec=3min

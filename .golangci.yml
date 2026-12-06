@@ -1,0 +1,22 @@
+version: "2"
+
+linters:
+  # Defaults (errcheck, govet, ineffassign, staticcheck, unused) plus a few cheap ones.
+  enable:
+    - misspell
+    - unconvert
+    - nolintlint
+  exclusions:
+    presets:
+      # Unchecked Close/Fprint* errors on writers and deferred closers are fine here.
+      - std-error-handling
+      - common-false-positives
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/csobrinho/uci-inform

@@ -1,0 +1,29 @@
+name: Release
+
+# Push a tag like v0.1.0 to publish the static linux/arm64 binary. Asset names carry neither version
+# nor arch, so the latest one is always at .../releases/latest/download/uci-inform.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - run: make test
+
+      - name: build bin/uci-inform and bin/SHA256SUMS
+        run: make dist VERSION="${GITHUB_REF_NAME}"
+
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" bin/uci-inform bin/SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

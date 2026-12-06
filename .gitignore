@@ -1,0 +1,26 @@
+# Build output: `make` writes to bin/, a plain `go build` in the root writes the binary there.
+/bin/
+/uci-inform
+/uci-inform-*
+*.test
+*.out
+*.prof
+
+# Secrets: the modem's x_authkey and MQTT credentials. Only the template is tracked.
+env
+*.env
+*.key
+authkey*
+
+# Captures and dumps hold real modem data (serial, MACs, channel plan) and can be decrypted with the
+# key. Tests generate their own; a sanitized fixture can still be added with `git add -f`.
+*.pcap
+*.pcapng
+*.cap
+*.bin
+
+# Editor and tool state. launch.json usually carries the key in its args.
+.vscode/launch.json
+.idea/
+.DS_Store
+*.swp
