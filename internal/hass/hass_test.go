@@ -235,3 +235,20 @@ func TestSlotStatus(t *testing.T) {
 		}
 	}
 }
+
+// Jinja's tojson sorts keys, so HA would show channel_list rows as correctable, freq_mhz, id, ...;
+// HA's to_json keeps the order the state is published in (id, status, locked, ...).
+func TestAttributesKeepOrder(t *testing.T) {
+	for _, e := range entities() {
+		if e.attrs != "" && (strings.Contains(e.attrs, "tojson") || !strings.Contains(e.attrs, "| to_json")) {
+			t.Errorf("%s/%s attrs = %q, want | to_json", e.component, e.id, e.attrs)
+		}
+	}
+	b, err := json.Marshal(slot(1, true, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(b), `{"id":1,"status":"locked","locked":true,`) {
+		t.Errorf("channel row starts %s", b)
+	}
+}

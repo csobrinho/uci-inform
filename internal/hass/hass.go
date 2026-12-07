@@ -60,7 +60,7 @@ type entity struct {
 	component, id, name string
 	src                 source
 	value               string // Value template.
-	attrs               string // JSON attributes template.
+	attrs               string // JSON attributes template; to_json keeps our key order (Jinja tojson sorts).
 	unit, devClass      string
 	stateClass          string
 	category            string // "diagnostic" or "", set by entities from primary.
@@ -72,7 +72,7 @@ type entity struct {
 func group(prefix, label string, snr, codewords bool, powerMin, powerMax bool) []entity {
 	es := []entity{{
 		component: "sensor", id: prefix + "_locked", name: label + " locked channels", src: fromState,
-		value: "{{ value_json." + prefix + ".locked }}", attrs: "{{ value_json." + prefix + ".attributes | tojson }}",
+		value: "{{ value_json." + prefix + ".locked }}", attrs: "{{ value_json." + prefix + ".attributes | to_json }}",
 		stateClass: "measurement", icon: "mdi:lock",
 	}}
 	if powerMin {
@@ -122,7 +122,7 @@ func entities() []entity {
 	es := []entity{
 		// Run outcome.
 		{component: "sensor", id: "problem", name: "Problem", src: fromStatus, enum: true,
-			value: "{{ value_json.problem }}", attrs: "{{ {'detail': value_json.detail, 'last_attempt': value_json.time} | tojson }}",
+			value: "{{ value_json.problem }}", attrs: "{{ {'detail': value_json.detail, 'last_attempt': value_json.time} | to_json }}",
 			devClass: "enum", icon: "mdi:alert-outline"},
 		{component: "binary_sensor", id: "problem", name: "Problem", src: fromStatus,
 			value: "{{ 'OFF' if value_json.problem == 'none' else 'ON' }}", devClass: "problem"},
@@ -157,7 +157,7 @@ func entities() []entity {
 	}
 	es = append(es, entity{component: "sensor", id: "last_critical_event", name: "Last critical event", src: fromState,
 		value: "{{ value_json.last_critical.text if value_json.last_critical else None }}",
-		attrs: "{{ (value_json.last_critical or {}) | tojson }}", icon: "mdi:message-alert-outline"})
+		attrs: "{{ (value_json.last_critical or {}) | to_json }}", icon: "mdi:message-alert-outline"})
 
 	for i := range es {
 		if !primary[es[i].component+"/"+es[i].id] {
