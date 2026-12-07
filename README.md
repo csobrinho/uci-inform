@@ -47,7 +47,7 @@ wrong?"; the diagnostic ones help work out why.
 | Main | |
 |---|---|
 | Online, Problem | Cable interface operational; the run itself failed (attribute `detail` in the diagnostic Problem enum) |
-| Downstream / OFDM / Upstream / OFDMA locked channels | Attributes: in-use channels, hardware slots and the per-channel list |
+| Downstream / OFDM / Upstream / OFDMA locked channels | Attributes: in-use channels, hardware slots and `channel_list`, one row per slot with `status` (`locked`, `not_locked`, `unused`) |
 | Downstream SNR min, power min/max; Upstream power max | Worst signal values |
 | Downstream uncorrectable codewords | Lost data (cumulative since the modem booted) |
 | T3 timeouts (1h) | Upstream ranging failures |
@@ -60,6 +60,58 @@ wrong?"; the diagnostic ones help work out why.
 | T4 timeouts, sync losses, profile changes (1h); Last critical event | DOCSIS event log |
 
 Entities become unavailable after 25 minutes without an update (`-expire-after`).
+
+### Per-channel sensors
+
+Each "locked channels" sensor carries the whole channel table in its `channel_list` attribute, one row
+per hardware slot:
+
+| Sensor | Slots |
+|---|---|
+| `sensor.unifi_uci_downstream_locked_channels` | Downstream SC-QAM |
+| `sensor.unifi_uci_ofdm_downstream_locked_channels` | OFDM downstream |
+| `sensor.unifi_uci_upstream_locked_channels` | Upstream SC-QAM |
+| `sensor.unifi_uci_ofdma_upstream_locked_channels` | OFDMA upstream |
+
+| Field | |
+|---|---|
+| `id` | Slot number, as the modem reports it (not the CMTS channel ID) |
+| `status` | `locked`, `not_locked` (assigned, lost lock) or `unused` (no channel; values are `null`) |
+| `locked` | `true` when `status` is `locked` |
+| `freq_mhz`, `power_dbmv` | Frequency and power |
+| `snr_db`, `correctable`, `uncorrectable` | Downstream only; codewords since the modem booted |
+| `modulation` | Downstream and upstream |
+| `type` | Upstream only |
+
+To graph or alert on one channel, add a [template sensor](https://www.home-assistant.io/integrations/template/)
+(`configuration.yaml`, or Settings → Helpers → Template). For example, downstream slot 4:
+
+```yaml
+template:
+  - sensor:
+      - name: "UCI downstream 4 SNR"
+        unit_of_measurement: dB
+        state_class: measurement
+        state: >
+          {% set c = state_attr('sensor.unifi_uci_downstream_locked_channels', 'channel_list')
+                     | default([], true) | selectattr('id', 'eq', 4) | first | default({}) %}
+          {{ c.snr_db if c.status == 'locked' else none }}
+        attributes:
+          status: >
+            {% set c = state_attr('sensor.unifi_uci_downstream_locked_channels', 'channel_list')
+                       | default([], true) | selectattr('id', 'eq', 4) | first | default({}) %}
+            {{ c.status | default('missing') }}
+
+      - name: "UCI downstream 4 uncorrectable"
+        state_class: total_increasing
+        state: >
+          {% set c = state_attr('sensor.unifi_uci_downstream_locked_channels', 'channel_list')
+                     | default([], true) | selectattr('id', 'eq', 4) | first | default({}) %}
+          {{ c.uncorrectable if c.status == 'locked' else none }}
+```
+
+Change the slot number, the field (`power_dbmv`, `correctable`, …) or the source sensor for other
+channels. The state is `unknown` while the slot is not locked; the `status` attribute says why.
 
 ## Install
 

@@ -149,11 +149,22 @@ func TestState(t *testing.T) {
 	if want := time.Unix(1775540158-33424, 0).UTC().Round(time.Minute); !s.LastBoot.Equal(want) {
 		t.Errorf("last boot %v, want %v", s.LastBoot, want)
 	}
-	if s.DS.Locked != 29 || s.DS.Attributes.Channels != 29 || s.DS.Attributes.Slots != 32 || len(s.DS.Attributes.List) != 29 {
+	if s.DS.Locked != 29 || s.DS.Attributes.Channels != 29 || s.DS.Attributes.Slots != 32 || len(s.DS.Attributes.List) != 32 {
 		t.Errorf("ds = %d locked, attrs %+v", s.DS.Locked, s.DS.Attributes.Channels)
 	}
-	if s.US.Locked != 4 || len(s.US.Attributes.List) != 4 || s.OFDMA.Locked != 1 || s.OFDM.Locked != 2 {
+	if s.US.Locked != 4 || len(s.US.Attributes.List) != s.US.Attributes.Slots || s.OFDMA.Locked != 1 || s.OFDM.Locked != 2 {
 		t.Errorf("us/ofdma/ofdm = %d/%d/%d", s.US.Locked, s.OFDMA.Locked, s.OFDM.Locked)
+	}
+	// Every slot is listed; unused ones carry only id and status.
+	statuses := map[string]int{}
+	for _, c := range s.DS.Attributes.List {
+		statuses[c.Status]++
+		if c.Status == statusUnused && (c.Locked || c.FreqMHz != nil || c.PowerDBmV != nil || c.SNRdB != nil || c.Uncorrectable != nil) {
+			t.Errorf("unused slot has values: %+v", c)
+		}
+	}
+	if statuses[statusLocked] != 29 || statuses[statusUnused] != 3 || statuses[statusNotLocked] != 0 {
+		t.Errorf("ds statuses = %v", statuses)
 	}
 	if s.DS.SNRMin == nil || *s.DS.SNRMin < 30 || s.US.SNRMin != nil || s.DS.Uncorrectable == nil || s.US.Uncorrectable != nil {
 		t.Errorf("snr/codewords: %+v", s.DS)
@@ -211,5 +222,16 @@ func TestEntityCategories(t *testing.T) {
 	}
 	if n := len(seen) - len(primary); n < 15 {
 		t.Errorf("only %d diagnostic entities", n)
+	}
+}
+
+func TestSlotStatus(t *testing.T) {
+	for _, tc := range []struct {
+		inUse, locked bool
+		want          string
+	}{{false, false, statusUnused}, {true, false, statusNotLocked}, {true, true, statusLocked}} {
+		if got := slot(7, tc.inUse, tc.locked); got.Status != tc.want || got.ID != 7 || got.Locked != tc.locked {
+			t.Errorf("slot(inUse=%v, locked=%v) = %+v, want status %s", tc.inUse, tc.locked, got, tc.want)
+		}
 	}
 }

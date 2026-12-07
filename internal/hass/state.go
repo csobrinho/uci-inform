@@ -47,9 +47,18 @@ type Attributes struct {
 	List     []Channel `json:"channel_list"`
 }
 
-// Channel is one in-use channel.
+// Channel statuses: every hardware slot is listed, so a template can tell an unused slot from a
+// channel that lost lock.
+const (
+	statusLocked    = "locked"
+	statusNotLocked = "not_locked"
+	statusUnused    = "unused" // No channel assigned; the values are null.
+)
+
+// Channel is one slot of a channel table.
 type Channel struct {
 	ID            int      `json:"id"`
+	Status        string   `json:"status"` // locked, not_locked or unused.
 	Locked        bool     `json:"locked"`
 	FreqMHz       *float64 `json:"freq_mhz"`
 	PowerDBmV     *float64 `json:"power_dbmv"`
@@ -118,28 +127,35 @@ func NewState(st *uci.Status, captured time.Time) *State {
 	fill(&s.OFDMA, sum.OFDMA)
 
 	for _, c := range st.Downstream {
+		ch := slot(c.ID, c.InUse(), c.Locked())
 		if c.InUse() {
 			snr := math.Round(c.SNR()*10) / 10
 			corr, uncorr := c.Correctable, c.Uncorrectable
-			s.DS.Attributes.List = append(s.DS.Attributes.List, Channel{ID: c.ID, Locked: c.Locked(), FreqMHz: num(c.Freq),
-				PowerDBmV: num(c.Power), SNRdB: &snr, Modulation: c.Modulation, Correctable: &corr, Uncorrectable: &uncorr})
+			ch.FreqMHz, ch.PowerDBmV, ch.SNRdB, ch.Modulation = num(c.Freq), num(c.Power), &snr, c.Modulation
+			ch.Correctable, ch.Uncorrectable = &corr, &uncorr
 		}
+		s.DS.Attributes.List = append(s.DS.Attributes.List, ch)
 	}
 	for _, c := range st.OFDM {
+		ch := slot(c.ID, c.InUse(), c.Locked())
 		if c.InUse() {
-			s.OFDM.Attributes.List = append(s.OFDM.Attributes.List, Channel{ID: c.ID, Locked: c.Locked(), FreqMHz: num(c.Freq), PowerDBmV: num(c.Power)})
+			ch.FreqMHz, ch.PowerDBmV = num(c.Freq), num(c.Power)
 		}
+		s.OFDM.Attributes.List = append(s.OFDM.Attributes.List, ch)
 	}
 	for _, c := range st.Upstream {
+		ch := slot(c.ID, c.InUse(), c.Locked())
 		if c.InUse() {
-			s.US.Attributes.List = append(s.US.Attributes.List, Channel{ID: c.ID, Locked: c.Locked(), FreqMHz: num(c.Freq),
-				PowerDBmV: num(c.Power), Modulation: c.Modulation, Type: c.Type})
+			ch.FreqMHz, ch.PowerDBmV, ch.Modulation, ch.Type = num(c.Freq), num(c.Power), c.Modulation, c.Type
 		}
+		s.US.Attributes.List = append(s.US.Attributes.List, ch)
 	}
 	for _, c := range st.OFDMA {
+		ch := slot(c.ID, c.InUse(), c.Locked())
 		if c.InUse() {
-			s.OFDMA.Attributes.List = append(s.OFDMA.Attributes.List, Channel{ID: c.ID, Locked: c.Locked(), FreqMHz: num(c.Freq), PowerDBmV: num(c.Power)})
+			ch.FreqMHz, ch.PowerDBmV = num(c.Freq), num(c.Power)
 		}
+		s.OFDMA.Attributes.List = append(s.OFDMA.Attributes.List, ch)
 	}
 	for _, g := range []*Group{&s.DS, &s.OFDM, &s.US, &s.OFDMA} {
 		sort.Slice(g.Attributes.List, func(i, j int) bool { return g.Attributes.List[i].ID < g.Attributes.List[j].ID })
@@ -154,4 +170,16 @@ func NewState(st *uci.Status, captured time.Time) *State {
 		}
 	}
 	return s
+}
+
+// slot starts the channel_list row of one table slot; the caller fills the values of an in-use one.
+func slot(id int, inUse, locked bool) Channel {
+	status := statusUnused
+	switch {
+	case locked:
+		status = statusLocked
+	case inUse:
+		status = statusNotLocked
+	}
+	return Channel{ID: id, Status: status, Locked: locked}
 }
