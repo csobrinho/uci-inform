@@ -42,7 +42,7 @@ tidy-check:
 
 # golangci-lint is run at the version CI uses, without installing it. It is compiled with the Go
 # version from go.mod: a golangci-lint built with an older Go refuses to lint newer code.
-GOLANGCI_LINT ?= GOTOOLCHAIN=$$($(GO) env GOVERSION) $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+GOLANGCI_LINT ?= GOTOOLCHAIN=$$($(GO) env GOVERSION) $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 lint:
 	$(GOLANGCI_LINT) run ./...
