@@ -49,7 +49,7 @@ lint:
 
 # Known vulnerabilities in the dependencies and the Go standard library that the code reaches.
 vulncheck:
-	GOTOOLCHAIN=$$($(GO) env GOVERSION) $(GO) run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+	GOTOOLCHAIN=$$($(GO) env GOVERSION) $(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 check: tidy-check fmt-check vet lint test
 
